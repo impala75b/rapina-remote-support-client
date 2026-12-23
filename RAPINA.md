@@ -26,4 +26,13 @@ Uma tag `rapina-v*` também publica o executável em **Releases**. Para trocar o
 
 ## Como incorporar uma versão nova do RustDesk
 
-`git remote add upstream https://github.com/rustdesk/rustdesk`, `git fetch upstream --tags` e `git merge <tag>` no branch `rapina`. Confira os conflitos nos arquivos da tabela e compare o `flutter-build.yml` novo com o nosso workflow (versões de Rust, Flutter e vcpkg).
+O primeiro commit deste repositório é uma cópia exata do RustDesk 1.5.5 (commit `c8fcee54` do projeto original), sem o histórico anterior. Para fazer o merge de uma versão nova, religue primeiro essa cópia ao histórico original, no branch `rapina`:
+
+```
+git remote add upstream https://github.com/rustdesk/rustdesk
+git fetch upstream --tags
+git replace --graft $(git rev-list --max-parents=0 rapina --) 1.5.5
+git merge <tag>
+```
+
+Confira os conflitos nos arquivos da tabela e compare o `flutter-build.yml` novo com o nosso workflow (versões de Rust, Flutter e vcpkg).
