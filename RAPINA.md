@@ -18,11 +18,11 @@ Removidos ou desligados: atualizador do RustDesk, configuração de servidor pel
 
 ## Como compilar
 
-1. Em **Settings > Secrets and variables > Actions > Variables**, crie `RAPINA_CHAVE_PUBLICA` com o conteúdo de `id_ed25519.pub` do servidor (ou preencha `rapina/config.json`).
+1. O servidor e a chave pública da Rapina já estão em `rapina/config.json`. Para usar outros sem alterar o código, crie as variáveis `RAPINA_*` em **Settings > Secrets and variables > Actions > Variables**.
 2. Envie um commit para o branch `rapina`, ou rode **Actions > Rapina Remote Support (Windows) > Run workflow**.
 3. Baixe o artefato `RapinaRemoteSupport-windows-x64`.
 
-Uma tag `rapina-v*` também publica o executável em **Releases**. Para trocar o servidor, use as variáveis `RAPINA_SERVIDOR`, `RAPINA_RELAY` e `RAPINA_API`.
+Uma tag `rapina-v*` também publica o executável em **Releases**. Para trocar o servidor, use as variáveis `RAPINA_SERVIDOR`, `RAPINA_RELAY`, `RAPINA_API` e `RAPINA_CHAVE_PUBLICA`.
 
 ## Como incorporar uma versão nova do RustDesk
 

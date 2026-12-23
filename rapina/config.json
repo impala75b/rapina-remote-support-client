@@ -2,6 +2,6 @@
   "servidor": "stargazer.zapto.org",
   "relay": "stargazer.zapto.org",
   "api": "https://stargazer.zapto.org:8443",
-  "chave_publica": "",
+  "chave_publica": "nSTHlrDXHC2JMGob4zuDBCJbYRqBUqbhZFD+r+yGDr4=",
   "codigo_fonte": "https://github.com/PREENCHER/rapina-remote-support-client"
 }
