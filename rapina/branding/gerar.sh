@@ -1,19 +1,27 @@
 #!/usr/bin/env bash
-# Gera todos os ícones do aplicativo a partir dos três SVG desta pasta.
-# Requer: rsvg-convert (librsvg2-bin) e ImageMagick. Uso: rapina/branding/gerar.sh
+# Gera todos os ícones do aplicativo a partir dos arquivos desta pasta:
+#   icone.ico                       ícone do executável e da janela
+#   icone.png                       a mesma arte em alta resolução
+#   icone.svg, logo-*.svg           contorno vetorial da arte, sozinho e com o nome
+# Requer: rsvg-convert (librsvg2-bin), ImageMagick e a fonte Roboto. Uso: rapina/branding/gerar.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 src=rapina/branding
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-png() { rsvg-convert -w "$1" -h "$1" "$src/icone.svg" -o "$2"; }
-files=()
-for s in 16 20 24 32 40 48 64 96 128 256; do png "$s" "$tmp/$s.png"; files+=("$tmp/$s.png"); done
+png() { convert "$src/icone.png" -filter Lanczos -resize "$1x$1" -strip "PNG32:$2"; }
+# Tamanhos usados pelo Windows com a tela em 125%, 150% e 200% e que não estão no icone.ico.
+for s in 20 24 40 96; do png "$s" "$tmp/$s.png"; done
+# Os demais saem do icone.ico, sem alterar os pixels.
+convert "$src/icone.ico" "$tmp/ico-%d.png"
+for f in "$tmp"/ico-*.png; do mv "$f" "$tmp/$(identify -format %w "$f").png"; done
+files=(); for s in 16 20 24 32 40 48 64 96 128 256; do files+=("$tmp/$s.png"); done
 convert "${files[@]}" "$tmp/icon.ico"
 cp "$tmp/icon.ico" res/icon.ico
 cp "$tmp/icon.ico" flutter/windows/runner/resources/app_icon.ico
 cp "$tmp/icon.ico" flutter/assets/icon.ico
 convert "$tmp/32.png" res/tray-icon.ico
-png 32 res/32x32.png; png 64 res/64x64.png; png 128 res/128x128.png; png 256 "res/128x128@2x.png"
+cp "$tmp/32.png" res/32x32.png; cp "$tmp/64.png" res/64x64.png
+cp "$tmp/128.png" res/128x128.png; cp "$tmp/256.png" "res/128x128@2x.png"
 png 1024 res/icon.png
 png 256 flutter/assets/icon.png
 cp "$src/icone.svg" flutter/assets/icon.svg
