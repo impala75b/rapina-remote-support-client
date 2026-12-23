@@ -1,3 +1,5 @@
+> **Rapina Remote Support**: esta é uma versão modificada do RustDesk. Veja [RAPINA.md](RAPINA.md).
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#raw-steps-to-build">Build</a> •

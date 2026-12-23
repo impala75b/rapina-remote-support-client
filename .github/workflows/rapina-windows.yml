@@ -1,0 +1,203 @@
+name: Rapina Remote Support (Windows)
+
+# Compila o aplicativo Windows da Rapina. Derivado do flutter-build.yml do RustDesk 1.5.5,
+# reduzido ao Windows x64. Sem driver de impressora, monitor virtual e modo privacidade.
+on:
+  workflow_dispatch:
+  push:
+    branches: [rapina]
+    paths-ignore: ["**.md", "docs/**"]
+    tags: ["rapina-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rapina-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.75"
+  LLVM_VERSION: "15.0.6"
+  FLUTTER_VERSION: "3.24.5"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  TARGET: x86_64-pc-windows-msvc
+  TRIPLET: x64-windows-static
+  APP: RapinaRemoteSupport
+  RAPINA_SERVIDOR: ${{ vars.RAPINA_SERVIDOR }}
+  RAPINA_RELAY: ${{ vars.RAPINA_RELAY }}
+  RAPINA_API: ${{ vars.RAPINA_API }}
+  RAPINA_CHAVE_PUBLICA: ${{ vars.RAPINA_CHAVE_PUBLICA }}
+  # Aponta para o commit exato que gerou o executável, como pede a AGPL.
+  RAPINA_CODIGO_FONTE: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}
+
+jobs:
+  config:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Validar servidor e chave
+        run: python3 rapina/preparar_config.py
+
+  bridge:
+    needs: config
+    uses: ./.github/workflows/bridge.yml
+
+  windows:
+    needs: bridge
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - name: Expor o cache do Actions ao vcpkg
+        uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410 # v6
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Embutir servidor e chave
+        run: python rapina/preparar_config.py
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge-artifact
+          path: ./
+
+      - name: Instalar LLVM e Clang
+        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
+        with:
+          version: ${{ env.LLVM_VERSION }}
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          architecture: x64
+
+      # https://github.com/flutter/flutter/issues/155685
+      - name: Usar o motor Flutter corrigido pelo RustDesk
+        run: |
+          flutter precache --windows
+          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
+          if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 diferente do esperado' }
+          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
+          mv -Force windows-x64-release/* C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+
+      - name: Corrigir o menu suspenso do Flutter
+        shell: bash
+        run: |
+          raiz=$(dirname $(dirname $(which flutter)))
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$raiz"
+          cd "$raiz" && git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+      - name: Baixar pacotes Flutter
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: ${{ env.TARGET }}
+          components: rustfmt
+
+      - name: Preparar vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: C:\vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+
+      - name: Restaurar cache do vcpkg
+        id: vcpkg-cache
+        uses: ./.github/actions/vcpkg-cache-restore
+        with:
+          name: ${{ env.TARGET }}
+
+      - name: Instalar bibliotecas nativas
+        shell: bash
+        env:
+          VCPKG_BINARY_SOURCES: ${{ steps.vcpkg-cache.outputs.binary-sources || 'clear' }}
+          VCPKG_DEFAULT_HOST_TRIPLET: ${{ env.TRIPLET }}
+        run: |
+          if ! "$VCPKG_ROOT/vcpkg" install --triplet "$TRIPLET" --x-install-root="$VCPKG_ROOT/installed"; then
+            find "$VCPKG_ROOT/buildtrees" -name "*.log" -size -200k -exec sh -c 'echo "== $1"; tail -n 60 "$1"' _ {} \;
+            exit 1
+          fi
+
+      - name: Salvar cache do vcpkg
+        uses: ./.github/actions/vcpkg-cache-save
+        with:
+          name: ${{ env.TARGET }}
+
+      - name: Compilar
+        shell: bash
+        run: python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec --vram
+
+      - name: Testar a personalização
+        shell: bash
+        run: |
+          features=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec --vram --print-features)
+          cargo test --locked --release --lib --features "$features" rapina:: -- --include-ignored --test-threads=1
+
+      - name: Montar a pasta do aplicativo
+        shell: bash
+        run: |
+          mv flutter/build/windows/x64/runner/Release "./$APP"
+          mv "./$APP/rustdesk.exe" "./$APP/$APP.exe"
+          cp LICENCE "./$APP/LICENCA-AGPL-3.0.txt"
+          runner_res=$(find . -name Runner.res | head -n 1)
+          if [ -n "$runner_res" ]; then cp "$runner_res" ./libs/portable/Runner.res; fi
+
+      - name: Gerar o executável único
+        shell: bash
+        run: |
+          sed -i '/dpiAware/d' res/manifest.xml
+          pushd libs/portable
+          pip3 install -r requirements.txt
+          python3 ./generate.py -f "../../$APP/" -o . -e "../../$APP/$APP.exe"
+          popd
+          mkdir -p saida
+          mv target/release/rustdesk-portable-packer.exe "saida/$APP.exe"
+
+      - name: Conferir o resultado
+        shell: pwsh
+        run: |
+          $v = (& ".\$env:APP\$env:APP.exe" --version | Out-String).Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+') { throw "Versão inesperada: '$v'" }
+          foreach ($f in ".\$env:APP\$env:APP.exe", ".\saida\$env:APP.exe") {
+            $i = (Get-Item $f).VersionInfo
+            Write-Host "$f | $($i.ProductName) | $($i.FileDescription) | $($i.OriginalFilename)"
+            if ("$($i.ProductName) $($i.FileDescription) $($i.OriginalFilename)" -match 'rustdesk') { throw "Marca RustDesk nos metadados de $f" }
+          }
+          $h = (Get-FileHash ".\saida\$env:APP.exe" -Algorithm SHA256).Hash.ToLower()
+          "$h  $env:APP.exe" | Set-Content ".\saida\SHA256SUMS.txt"
+          "Rapina Remote Support (base RustDesk $v)`n`nSHA-256: ``$h``" | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: RapinaRemoteSupport-windows-x64
+          path: saida
+          if-no-files-found: error
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/rapina-v')
+    needs: windows
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: RapinaRemoteSupport-windows-x64
+          path: saida
+      - uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        with:
+          files: saida/*

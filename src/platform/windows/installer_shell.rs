@@ -82,11 +82,11 @@ pub(super) fn staged_shortcut_commands(
 }
 
 pub(super) fn staged_tray_shortcut_commands(
-    app_name: &str,
+    _app_name: &str,
     exe: &str,
     icon_location: Option<&str>,
 ) -> ResultType<(String, ProtectedInstallFile)> {
-    let filename = format!("{app_name} Tray.lnk");
+    let filename = format!("{} Tray.lnk", crate::rapina::DISPLAY_NAME);
     staged_shortcut_commands(
         shortcut_bytes(exe, Some("--tray"), icon_location)?,
         &filename,
