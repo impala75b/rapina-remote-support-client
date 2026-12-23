@@ -8,6 +8,7 @@ Versão personalizada do [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5 
 | --- | --- |
 | Nome, link `rapina://`, servidores fixos e opções embutidas | `src/rapina.rs` |
 | Dados do servidor | `rapina/config.json` |
+| Autoridade certificadora do servidor | `rapina/ac.crt`, usado em `src/hbbs_http/http_client.rs` |
 | Ícones e logotipo | `rapina/branding/` (rode `gerar.sh` depois de trocar os SVG) |
 | Cores e fonte Roboto | `flutter/lib/common.dart`, `flutter/pubspec.yaml` |
 | Tela inicial, "Sobre" e instalação | `flutter/lib/desktop/pages/` |

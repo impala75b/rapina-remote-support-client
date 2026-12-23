@@ -19,6 +19,9 @@ pub const URI_SCHEME: &str = "rapina";
 pub const OPTION_SOURCE_URL: &str = "rapina-codigo-fonte";
 
 const CONFIG_JSON: &str = include_str!("../rapina/config.json");
+/// Autoridade certificadora do servidor da Rapina (PEM). Vazio quando o servidor usa um
+/// certificado público, como o do Let's Encrypt.
+const AC_PEM: &str = include_str!("../rapina/ac.crt");
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -28,6 +31,18 @@ struct RapinaConfig {
     api: String,
     chave_publica: String,
     codigo_fonte: String,
+}
+
+/// Certificados aceitos nas chamadas à API, além dos que o sistema já conhece. A verificação de
+/// nome e validade continua valendo.
+pub fn certificados() -> Vec<reqwest::Certificate> {
+    if AC_PEM.trim().is_empty() {
+        return Vec::new();
+    }
+    reqwest::Certificate::from_pem_bundle(AC_PEM.as_bytes()).unwrap_or_else(|err| {
+        log::error!("rapina/ac.crt inválido: {err}");
+        Vec::new()
+    })
 }
 
 fn insert(map: &mut HashMap<String, String>, options: &[(&str, &str)]) {
@@ -71,7 +86,14 @@ pub fn apply() {
         );
     }
     if let Ok(mut map) = config::OVERWRITE_LOCAL_SETTINGS.write() {
-        insert(&mut map, &[("enable-check-update", "N")]);
+        insert(
+            &mut map,
+            &[
+                ("enable-check-update", "N"),
+                // As telas usam o mesmo cliente HTTP do serviço, que conhece o ac.crt.
+                ("enable-flutter-http-on-rust", "Y"),
+            ],
+        );
     }
 
     // Padrões: valem até a pessoa mudar.
@@ -112,6 +134,11 @@ mod tests {
         let cfg: RapinaConfig = serde_json::from_str(CONFIG_JSON).unwrap();
         assert!(!cfg.servidor.is_empty());
         assert!(cfg.api.starts_with("https://"));
+    }
+
+    #[test]
+    fn certificado_embutido_e_valido() {
+        assert_eq!(certificados().is_empty(), AC_PEM.trim().is_empty());
     }
 
     #[test]

@@ -17,6 +17,9 @@ macro_rules! configure_http_client {
         // https://github.com/rustdesk/rustdesk/issues/11569
         // https://docs.rs/reqwest/latest/reqwest/struct.ClientBuilder.html#method.no_proxy
         let mut builder = $builder.no_proxy();
+        for cert in crate::rapina::certificados() {
+            builder = builder.add_root_certificate(cert);
+        }
 
         match $tls_type {
             TlsType::Plain => {}

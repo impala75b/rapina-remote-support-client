@@ -11,9 +11,11 @@ import json
 import os
 import pathlib
 import re
+import ssl
 import sys
 
 ARQUIVO = pathlib.Path(__file__).with_name("config.json")
+AC = pathlib.Path(__file__).with_name("ac.crt")
 CAMPOS = ("servidor", "relay", "api", "chave_publica", "codigo_fonte")
 CHAVE_RUSTDESK = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw="
 
@@ -42,19 +44,34 @@ def erros(cfg):
     return lista
 
 
+def erros_ac(texto):
+    if not texto.strip():
+        return []
+    if "PRIVATE KEY" in texto:
+        return ["ac.crt: contém uma chave privada. Use só o certificado, nunca o ac.key"]
+    try:
+        ssl.create_default_context(cadata=texto)
+    except (ssl.SSLError, ValueError) as erro:
+        return [f"ac.crt: certificado inválido ({erro})"]
+    return []
+
+
 def main():
     cfg = json.loads(ARQUIVO.read_text(encoding="utf-8"))
     for campo in CAMPOS:
         valor = os.environ.get("RAPINA_" + campo.upper(), "").strip()
         if valor:
             cfg[campo] = valor
-    falhas = erros(cfg)
+    ac = AC.read_text(encoding="utf-8")
+    falhas = erros(cfg) + erros_ac(ac)
     if falhas:
         for falha in falhas:
             print("::error::" + falha)
         return 1
     ARQUIVO.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Configuração válida para {cfg['servidor']}")
+    if not ac.strip():
+        print("::warning::rapina/ac.crt vazio: o aplicativo só fala com a API se o certificado dela for público")
     return 0
 
 
