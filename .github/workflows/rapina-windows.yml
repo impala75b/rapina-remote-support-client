@@ -19,7 +19,10 @@ concurrency:
 env:
   RUST_VERSION: "1.75"
   LLVM_VERSION: "15.0.6"
+  # Ao trocar a versão, troque também o hash (releases_windows.json do Flutter).
   FLUTTER_VERSION: "3.24.5"
+  FLUTTER_SHA256: "b8a7485acd3c6fb23a76b7ac09f89e8d93d62fbff7147c6f5f8c5686d949eeac"
+  FLUTTER_DIR: C:\flutter-sdk
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   TARGET: x86_64-pc-windows-msvc
   TRIPLET: x64-windows-static
@@ -75,28 +78,39 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # Sem subosito/flutter-action: o script dela não para quando o download ou a extração falha,
+      # e o erro só aparece no passo seguinte ("flutter is not recognized").
       - name: Instalar Flutter
-        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          architecture: x64
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'flutter.zip'
+          curl.exe --fail --silent --show-error --location --retry 5 --retry-all-errors --output $zip "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_$env:FLUTTER_VERSION-stable.zip"
+          if ($LASTEXITCODE -ne 0) { throw "Download do Flutter falhou (curl $LASTEXITCODE)" }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:FLUTTER_SHA256) { throw 'flutter.zip: SHA-256 diferente do esperado' }
+          7z x $zip "-o$env:FLUTTER_DIR" -y -bso0 -bsp0
+          if ($LASTEXITCODE -ne 0) { throw "Extração do Flutter falhou (7z $LASTEXITCODE)" }
+          Remove-Item $zip
+          $raiz = Join-Path $env:FLUTTER_DIR 'flutter'
+          git config --global --add safe.directory ($raiz.Replace('\', '/'))
+          "FLUTTER_ROOT=$raiz" | Add-Content $env:GITHUB_ENV
+          "$raiz\bin" | Add-Content $env:GITHUB_PATH
+          & "$raiz\bin\flutter.bat" --version
+          if ($LASTEXITCODE -ne 0) { throw "O Flutter não abriu (código $LASTEXITCODE)" }
 
       # https://github.com/flutter/flutter/issues/155685
       - name: Usar o motor Flutter corrigido pelo RustDesk
         run: |
           flutter precache --windows
+          if ($LASTEXITCODE -ne 0) { throw "flutter precache falhou (código $LASTEXITCODE)" }
           Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
           if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 diferente do esperado' }
           Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
-          mv -Force windows-x64-release/* C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+          mv -Force windows-x64-release/* "$env:FLUTTER_ROOT/bin/cache/artifacts/engine/windows-x64-release/"
 
       - name: Corrigir o menu suspenso do Flutter
         shell: bash
         run: |
-          raiz=$(dirname $(dirname $(which flutter)))
-          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$raiz"
-          cd "$raiz" && git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$FLUTTER_ROOT"
+          cd "$FLUTTER_ROOT" && git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
 
       - name: Baixar pacotes Flutter
         working-directory: flutter
@@ -141,12 +155,6 @@ jobs:
         shell: bash
         run: python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec --vram
 
-      - name: Testar a personalização
-        shell: bash
-        run: |
-          features=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec --vram --print-features)
-          cargo test --locked --release --lib --features "$features" rapina:: -- --include-ignored --test-threads=1
-
       - name: Montar a pasta do aplicativo
         shell: bash
         run: |
@@ -186,6 +194,13 @@ jobs:
           name: RapinaRemoteSupport-windows-x64
           path: saida
           if-no-files-found: error
+
+      # Depois do envio, para uma falha aqui não descartar um executável que levou uma hora para compilar.
+      - name: Testar a personalização
+        shell: bash
+        run: |
+          features=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec --vram --print-features)
+          cargo test --locked --release --lib --features "$features" rapina:: -- --include-ignored --test-threads=1
 
   publicar:
     if: startsWith(github.ref, 'refs/tags/rapina-v')
