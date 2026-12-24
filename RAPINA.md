@@ -11,6 +11,8 @@ Versão personalizada do [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5 
 | Autoridade certificadora do servidor | `rapina/ac.crt`, usado em `src/hbbs_http/http_client.rs` |
 | Ícones e logotipo | `rapina/branding/` (rode `gerar.sh` depois de trocar os SVG) |
 | Cores e fonte Roboto | `flutter/lib/common.dart`, `flutter/pubspec.yaml` |
+| Login do técnico na tela inicial | `flutter/lib/common/widgets/rapina_tecnico.dart` |
+| Token do login fora do servidor de comunicação | `Client::start` em `src/client.rs` |
 | Tela inicial, "Sobre" e instalação | `flutter/lib/desktop/pages/` |
 | Atalhos, serviço e registro do Windows | `src/platform/windows.rs` |
 | Compilação | `.github/workflows/rapina-windows.yml` |

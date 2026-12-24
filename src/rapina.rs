@@ -92,6 +92,8 @@ pub fn apply() {
                 ("enable-check-update", "N"),
                 // As telas usam o mesmo cliente HTTP do serviço, que conhece o ac.crt.
                 ("enable-flutter-http-on-rust", "Y"),
+                // O catálogo de computadores fica no painel.
+                ("disable-group-panel", "Y"),
             ],
         );
     }
@@ -119,8 +121,8 @@ pub fn apply() {
         );
     }
     if let Ok(mut map) = config::HARD_SETTINGS.write() {
-        // Login e catálogo dependem do backend (Fase 3).
-        insert(&mut map, &[("disable-account", "Y"), ("disable-ab", "Y")]);
+        // O login do técnico fica ligado; a agenda de endereços, não: os clientes estão no painel.
+        insert(&mut map, &[("disable-ab", "Y")]);
     }
 }
 
@@ -165,6 +167,10 @@ mod tests {
         assert_eq!(Config::get_option("api-server"), cfg.api);
         assert_eq!(Config::get_option("approve-mode"), "click");
         assert_eq!(LocalConfig::get_option("lang"), "pt-br");
+        // Login do técnico ligado, sem agenda nem catálogo.
+        assert!(!config::is_disable_account());
+        assert!(config::is_disable_ab());
+        assert_eq!(LocalConfig::get_option("disable-group-panel"), "Y");
         assert_eq!(
             crate::lang::translate("About RustDesk".to_owned()),
             format!("Sobre {DISPLAY_NAME}")

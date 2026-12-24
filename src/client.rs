@@ -374,7 +374,7 @@ impl Client {
     pub async fn start(
         peer: &str,
         key: &str,
-        token: &str,
+        _token: &str,
         conn_type: ConnType,
         interface: impl Interface,
     ) -> ResultType<(
@@ -390,6 +390,9 @@ impl Client {
         debug_assert!(peer == interface.get_id());
         interface.update_direct(None);
         interface.update_received(false);
+        // Rapina: o token do login é só da API. O hbbs livre não o usa nem faz a troca de chaves
+        // que o cliente exige para enviá-lo, então com ele a conexão falharia depois do login.
+        let token = "";
         match Self::_start(peer, key, token, conn_type, interface.clone()).await {
             Err(err) => {
                 let err_str = err.to_string();
