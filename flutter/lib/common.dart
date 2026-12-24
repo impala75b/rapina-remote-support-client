@@ -794,6 +794,9 @@ class OverlayDialogManager {
   var _overlayKeyState = OverlayKeyState();
   int _tagCount = 0;
 
+  /// Janelas já abertas. Quem espera algo antes de abrir a sua sabe se outra veio depois.
+  int mostradas = 0;
+
   OverlayEntry? _mobileActionsOverlayEntry;
   RxBool mobileActionsOverlayVisible = true.obs;
 
@@ -853,6 +856,7 @@ class OverlayDialogManager {
 
     final dialog = Dialog<T>();
     _dialogs[dialogTag] = dialog;
+    mostradas++;
 
     close([res]) {
       _dialogs.remove(dialogTag);

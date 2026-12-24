@@ -13,6 +13,9 @@ Versão personalizada do [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5 
 | Cores e fonte Roboto | `flutter/lib/common.dart`, `flutter/pubspec.yaml` |
 | Login do técnico na tela inicial | `flutter/lib/common/widgets/rapina_tecnico.dart` |
 | Token do login fora do servidor de comunicação | `Client::start` em `src/client.rs` |
+| Conexão autorizada pelo servidor antes do pedido de acesso | `pedir_conexao` e `conferir_conexao` em `src/rapina.rs`; `Client::start` e `check_rapina` |
+| Conversa do chat gravada no painel | `post_chat_audit` em `src/server/connection.rs`, aviso em `flutter/lib/common/widgets/chat_page.dart` |
+| Resumo e programação ao encerrar | `flutter/lib/common/widgets/rapina_encerramento.dart` |
 | Tela inicial, "Sobre" e instalação | `flutter/lib/desktop/pages/` |
 | Atalhos, serviço e registro do Windows | `src/platform/windows.rs` |
 | Compilação | `.github/workflows/rapina-windows.yml` |

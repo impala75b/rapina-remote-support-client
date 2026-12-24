@@ -393,6 +393,8 @@ impl Client {
         // Rapina: o token do login é só da API. O hbbs livre não o usa nem faz a troca de chaves
         // que o cliente exige para enviá-lo, então com ele a conexão falharia depois do login.
         let token = "";
+        let session_id = interface.get_lch().read().unwrap().session_id;
+        crate::rapina::pedir_conexao(peer, session_id).await?;
         match Self::_start(peer, key, token, conn_type, interface.clone()).await {
             Err(err) => {
                 let err_str = err.to_string();
@@ -5237,6 +5239,7 @@ lazy_static::lazy_static! {
 pub fn check_if_retry(msgtype: &str, title: &str, text: &str, retry_for_relay: bool) -> bool {
     msgtype == "error"
         && title == "Connection Error"
+        && !text.starts_with(crate::rapina::NAO_AUTORIZADO)
         && ((text.contains("10054") || text.contains("104")) && retry_for_relay
             || (!text.to_lowercase().contains("offline")
                 && !text.to_lowercase().contains("not exist")

@@ -93,7 +93,7 @@ class ChatPage extends StatelessWidget implements PageShape {
                                 (e) => e.id == chatModel.currentKey.connId)
                             ?.disconnected ==
                         true;
-            return Stack(
+            final conversa = Stack(
               children: [
                 LayoutBuilder(builder: (context, constraints) {
                   final chat = DashChat(
@@ -174,6 +174,22 @@ class ChatPage extends StatelessWidget implements PageShape {
                 }),
               ],
             ).paddingOnly(bottom: 8);
+            return Column(
+              children: [
+                // Aviso exigido pela LGPD: aparece para o cliente e para o técnico.
+                Container(
+                  width: double.infinity,
+                  color: MyTheme.accent.withOpacity(0.12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  child: const Text(
+                    'Esta conversa é gravada pela Rapina. Não escreva senhas aqui.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+                Expanded(child: conversa),
+              ],
+            );
           },
         ),
       ),

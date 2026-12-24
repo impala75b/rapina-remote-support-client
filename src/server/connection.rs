@@ -482,6 +482,7 @@ pub struct Connection<'a> {
     tx_post_seq: mpsc::UnboundedSender<(String, Value)>,
     conn_audit_primary_auth: ConnAuditPrimaryAuth,
     conn_audit_two_factor: ConnAuditTwoFactor,
+    rapina_autorizada: bool,
     // Tracks read job IDs delegated to CM process.
     // When a read job is delegated to CM (via FS::ReadFile), the job id is added here.
     // Used to filter stale responses (FileBlockFromCM, FileReadDone, etc.) for
@@ -719,6 +720,7 @@ impl Connection<'_> {
             terminal_generic_service: None,
             conn_audit_primary_auth: ConnAuditPrimaryAuth::None,
             conn_audit_two_factor: ConnAuditTwoFactor::None,
+            rapina_autorizada: false,
         };
         let addr = hbb_common::try_into_v4(addr);
         if !conn.on_open(addr).await {
@@ -849,6 +851,7 @@ impl Connection<'_> {
                             }
                         }
                         ipc::Data::ChatMessage{text} => {
+                            conn.post_chat_audit(false, &text);
                             let mut misc = Misc::new();
                             misc.set_chat_message(ChatMessage {
                                 text,
@@ -1717,6 +1720,47 @@ impl Connection<'_> {
         tokio::spawn(async move {
             allow_err!(Self::post_audit_async(url, v).await);
         });
+    }
+
+    // Rapina: a conversa fica gravada no painel. A tela do chat avisa os dois lados.
+    fn post_chat_audit(&self, from_peer: bool, text: &str) {
+        let url = crate::get_audit_server(
+            Config::get_option("api-server"),
+            Config::get_option("custom-rendezvous-server"),
+            "chat".to_owned(),
+        );
+        if url.is_empty() || text.trim().is_empty() {
+            return;
+        }
+        let v = json!({
+            "id": Config::get_id(),
+            "uuid": crate::encode64(hbb_common::get_uuid()),
+            "conn_id": self.inner.id(),
+            "nonce": uuid::Uuid::new_v4().to_string(),
+            "from_peer": from_peer,
+            "text": text,
+        });
+        // Na mesma fila dos eventos da conexão, para chegar depois da abertura e em ordem.
+        allow_err!(self.tx_post_seq.send((url, v)));
+    }
+
+    // Rapina: pergunta ao servidor se quem conecta é um técnico autorizado. Vem antes de mostrar o
+    // pedido na tela, e sem resposta do servidor a conexão não é aceita.
+    async fn check_rapina(&mut self) -> bool {
+        if self.rapina_autorizada {
+            return true;
+        }
+        match crate::rapina::conferir_conexao(self.inner.id(), &self.lr).await {
+            Ok(()) => {
+                self.rapina_autorizada = true;
+                true
+            }
+            Err(mensagem) => {
+                log::warn!("#{} recusada: {}", self.inner.id(), mensagem);
+                self.send_login_error_before_close(mensagem).await;
+                false
+            }
+        }
     }
 
     fn post_alarm_audit(&self, typ: AlarmAuditType, info: Value) {
@@ -3066,6 +3110,9 @@ impl Connection<'_> {
             if !self.check_id_whitelist().await {
                 return false;
             }
+            if !self.check_rapina().await {
+                return false;
+            }
             match lr.union {
                 Some(login_request::Union::FileTransfer(ft)) => {
                     if !Self::permission(
@@ -4075,6 +4122,7 @@ impl Connection<'_> {
                         }
                     }
                     Some(misc::Union::ChatMessage(c)) => {
+                        self.post_chat_audit(true, &c.text);
                         self.send_to_cm(ipc::Data::ChatMessage { text: c.text });
                         self.chat_unanswered = true;
                         self.update_auto_disconnect_timer();
