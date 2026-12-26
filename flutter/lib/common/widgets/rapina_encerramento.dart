@@ -1,24 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/widgets/rapina_imagens.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
-
-const _maximoImagens = 10;
-
-/// Imagem anexada ao que vai para a programação. [codigo] vem do servidor depois do envio.
-class _Imagem {
-  final Uint8List dados;
-  final String base64;
-  String? codigo;
-  _Imagem(this.base64) : dados = base64Decode(base64);
-}
 
 /// Janela do fim do atendimento: o resumo do que foi feito e o que vai para a programação.
 /// O técnico pode encerrar sem escrever; a sessão aparece no painel como "sem resumo".
@@ -34,7 +22,7 @@ Future<bool?> rapinaDialogoEncerramento({
   final encerradaPorMim = type == null;
   final resumo = TextEditingController();
   final programacao = TextEditingController();
-  final imagens = <_Imagem>[];
+  final imagens = <RapinaImagem>[];
   bool gravando = false;
   bool abrindo = false;
   String? erro;
@@ -77,19 +65,7 @@ Future<bool?> rapinaDialogoEncerramento({
         abrindo = true;
         erro = null;
       });
-      String? falha;
-      for (final caminho in caminhos) {
-        if (imagens.length >= _maximoImagens) {
-          falha = 'O limite é de $_maximoImagens imagens.';
-          break;
-        }
-        final r = await bind.mainRapinaImagem(caminho: caminho);
-        if (r.startsWith('erro:')) {
-          falha = r.substring(5);
-        } else {
-          imagens.add(_Imagem(r));
-        }
-      }
+      final falha = await rapinaAnexar(imagens, caminhos);
       setState(() {
         abrindo = false;
         erro = falha;
@@ -97,20 +73,8 @@ Future<bool?> rapinaDialogoEncerramento({
     }
 
     escolher() async {
-      final escolha = await FilePicker.platform.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
-          allowMultiple: true);
-      final caminhos = escolha?.paths.whereType<String>().toList() ?? [];
+      final caminhos = await rapinaEscolherImagens();
       if (caminhos.isNotEmpty) await anexar(caminhos);
-    }
-
-    /// Ctrl+V com imagem. Um texto copiado de planilha ou editor também leva uma imagem junto,
-    /// e aí vale o texto.
-    colar() async {
-      final texto = await Clipboard.getData(Clipboard.kTextPlain);
-      if (texto?.text?.isNotEmpty == true) return;
-      await anexar(['']);
     }
 
     salvar() async {
@@ -138,16 +102,8 @@ Future<bool?> rapinaDialogoEncerramento({
     return CustomAlertDialog(
       title: null,
       contentBoxConstraints: const BoxConstraints(maxWidth: 480),
-      content: Focus(
-        canRequestFocus: false,
-        onKeyEvent: (_, tecla) {
-          if (tecla is KeyDownEvent &&
-              tecla.logicalKey == LogicalKeyboardKey.keyV &&
-              HardwareKeyboard.instance.isControlPressed) {
-            colar();
-          }
-          return KeyEventResult.ignored;
-        },
+      content: RapinaColarImagem(
+        colar: () => anexar(['']),
         child: SizedBox(
           width: 460,
           child: Column(
@@ -188,7 +144,7 @@ Future<bool?> rapinaDialogoEncerramento({
                   runSpacing: 8,
                   children: [
                     for (final i in imagens)
-                      _miniatura(
+                      rapinaMiniatura(
                           i,
                           gravando
                               ? null
@@ -230,34 +186,6 @@ extension on Widget {
       Padding(padding: EdgeInsets.only(top: top), child: this);
 }
 
-Widget _miniatura(_Imagem i, VoidCallback? remover) {
-  return Stack(
-    children: [
-      Container(
-        width: 72,
-        height: 54,
-        decoration: BoxDecoration(border: Border.all(color: Colors.grey)),
-        child: Image.memory(i.dados, fit: BoxFit.cover, cacheWidth: 144),
-      ),
-      Positioned(
-        right: 0,
-        top: 0,
-        child: Tooltip(
-          message: 'Remover imagem',
-          child: InkWell(
-            onTap: remover,
-            child: Container(
-              color: Colors.black54,
-              padding: const EdgeInsets.all(2),
-              child: const Icon(Icons.close, size: 14, color: Colors.white),
-            ),
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
 Widget _campo(String rotulo, TextEditingController controller,
     {bool autofocus = false}) {
   return Column(
@@ -286,7 +214,7 @@ Widget _campo(String rotulo, TextEditingController controller,
 /// Devolve a mensagem de erro, ou null quando gravou. As imagens vão antes, uma por vez; numa nova
 /// tentativa, as que já chegaram não são enviadas de novo.
 Future<String?> _enviar(String guid, String resumo, String programacao,
-    List<_Imagem> imagens) async {
+    List<RapinaImagem> imagens) async {
   try {
     final api = await bind.mainGetApiServer();
     for (final i in imagens) {
