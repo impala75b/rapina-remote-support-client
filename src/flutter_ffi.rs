@@ -324,6 +324,16 @@ pub fn session_refresh(session_id: SessionID, display: usize) {
     }
 }
 
+/// Rapina: imagem para a requisição à programação, em base64. Com o caminho vazio, a que está na área
+/// de transferência. Uma falha volta como `erro:` seguido da mensagem.
+pub fn main_rapina_imagem(#[allow(unused_variables)] caminho: String) -> String {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let r = crate::rapina::imagem(&caminho);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let r: Result<String, String> = Err("Anexe a imagem pelo painel.".to_owned());
+    r.unwrap_or_else(|err| format!("erro:{err}"))
+}
+
 pub fn session_take_screenshot(session_id: SessionID, display: usize) {
     if let Some(s) = sessions::get_session_by_session_id(&session_id) {
         s.take_screenshot(display as _, session_id.to_string());

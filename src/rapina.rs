@@ -165,6 +165,93 @@ fn decisao(status: u16, corpo: &str) -> Result<(), String> {
     }
 }
 
+/// Lado maior e tamanho a partir dos quais a imagem é reduzida. O texto da tela continua legível, e o
+/// envio cabe no tempo de resposta mesmo em internet lenta.
+const LADO_MAXIMO: u32 = 2560;
+const BYTES_MAXIMO: usize = 1024 * 1024;
+
+/// Imagem para a requisição à programação, em base64: do arquivo ou, com o caminho vazio, da área de
+/// transferência. O erro é a mensagem que aparece para o técnico.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn imagem(caminho: &str) -> Result<String, String> {
+    let original = if caminho.is_empty() {
+        imagem_copiada()?
+    } else {
+        let falha = |err: &dyn std::fmt::Display| {
+            log::warn!("Imagem não aberta: {err}");
+            "Este arquivo não é uma imagem PNG, JPEG ou WebP.".to_owned()
+        };
+        let dados = std::fs::read(caminho).map_err(|e| falha(&e))?;
+        image::load_from_memory(&dados).map_err(|e| falha(&e))?
+    };
+    preparar_imagem(original).map(crate::encode64)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn imagem_copiada() -> Result<image::DynamicImage, String> {
+    const VAZIA: &str = "Não há imagem copiada. Use a tecla Print Screen ou copie uma imagem.";
+    let mut area = arboard::Clipboard::new().map_err(|_| VAZIA.to_owned())?;
+    let formatos = [
+        arboard::ClipboardFormat::ImagePng,
+        arboard::ClipboardFormat::ImageRgba,
+    ];
+    let mut lidos = area.get_formats(&formatos);
+    // No Windows, outro programa pode estar com a área de transferência aberta.
+    for _ in 0..5 {
+        if !matches!(lidos, Err(arboard::Error::ClipboardOccupied)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        lidos = area.get_formats(&formatos);
+    }
+    let lidos = lidos.unwrap_or_else(|err| {
+        log::warn!("Imagem copiada não lida: {err}");
+        Vec::new()
+    });
+    lidos
+        .into_iter()
+        .find_map(|dado| match dado {
+            arboard::ClipboardData::Image(arboard::ImageData::Png(p)) => {
+                image::load_from_memory(&p).ok()
+            }
+            arboard::ClipboardData::Image(arboard::ImageData::Rgba(i)) => {
+                image::RgbaImage::from_raw(i.width as _, i.height as _, i.bytes.into_owned())
+                    .map(image::DynamicImage::ImageRgba8)
+            }
+            _ => None,
+        })
+        .ok_or_else(|| VAZIA.to_owned())
+}
+
+/// PNG, que mantém o texto nítido, ou JPEG quando o PNG fica grande.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn preparar_imagem(mut i: image::DynamicImage) -> Result<Vec<u8>, String> {
+    if i.width().max(i.height()) > LADO_MAXIMO {
+        i = i.resize(LADO_MAXIMO, LADO_MAXIMO, image::imageops::FilterType::Triangle);
+    }
+    let gravar = |i: &image::DynamicImage, formato: image::ImageOutputFormat| {
+        let mut saida = std::io::Cursor::new(Vec::new());
+        i.write_to(&mut saida, formato).map_err(|err| {
+            log::error!("Imagem não convertida: {err}");
+            "Não foi possível preparar a imagem.".to_owned()
+        })?;
+        Ok::<_, String>(saida.into_inner())
+    };
+    let png = gravar(&i, image::ImageOutputFormat::Png)?;
+    if png.len() <= BYTES_MAXIMO {
+        return Ok(png);
+    }
+    let i = image::DynamicImage::ImageRgb8(i.to_rgb8());
+    let mut jpeg = Vec::new();
+    for qualidade in [85, 60, 30] {
+        jpeg = gravar(&i, image::ImageOutputFormat::Jpeg(qualidade))?;
+        if jpeg.len() <= 2 * BYTES_MAXIMO {
+            break;
+        }
+    }
+    Ok(jpeg)
+}
+
 fn insert(map: &mut HashMap<String, String>, options: &[(&str, &str)]) {
     for (key, value) in options {
         if !value.is_empty() {
@@ -285,6 +372,27 @@ mod tests {
         assert_eq!(recusa(409, r#"{"error":"Bloqueado"}"#).unwrap(), "Bloqueado");
         assert!(recusa(403, "").is_some());
         assert_eq!(so_id("123456789@servidor"), "123456789");
+    }
+
+    #[test]
+    fn imagem_grande_e_reduzida() {
+        let abrir = |i: image::DynamicImage| {
+            let dados = preparar_imagem(i).unwrap();
+            assert!(dados.len() < 5 * 1024 * 1024, "{}", dados.len());
+            let tipo = image::guess_format(&dados).unwrap();
+            (tipo, image::load_from_memory(&dados).unwrap())
+        };
+        let (tipo, i) = abrir(image::DynamicImage::new_rgba8(800, 600));
+        assert_eq!((tipo, i.width()), (image::ImageFormat::Png, 800));
+        // Ruído quase não comprime: é o pior caso.
+        let mut n = 1u32;
+        let ruido = image::RgbaImage::from_fn(3000, 3000, |_, _| {
+            n = n.wrapping_mul(1664525).wrapping_add(1013904223);
+            image::Rgba(n.to_le_bytes())
+        });
+        let (tipo, i) = abrir(ruido.into());
+        assert_eq!((tipo, i.width(), i.height()), (image::ImageFormat::Jpeg, 2560, 2560));
+        assert!(imagem("/nao/existe.png").is_err());
     }
 
     #[test]
