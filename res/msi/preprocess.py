@@ -84,6 +84,19 @@ def make_parser():
         "--app-name", type=str, default="RustDesk", help="The app name."
     )
     parser.add_argument(
+        "--display-name",
+        type=str,
+        default="",
+        help="The name shown to people: shortcuts, start menu folder and installed apps list. "
+        "Default is the app name.",
+    )
+    parser.add_argument(
+        "--exact-version",
+        action="store_true",
+        default=False,
+        help="Do not append the revision to a three-part version.",
+    )
+    parser.add_argument(
         "-v", "--version", type=str, default="", help="The app version."
     )
     parser.add_argument(
@@ -250,7 +263,8 @@ def gen_pre_vars(args, dist_dir):
             f'{indent}<?define Version="{g_version}" ?>\n',
             f'{indent}<?define Manufacturer="{args.manufacturer}" ?>\n',
             f'{indent}<?define Product="{args.app_name}" ?>\n',
-            f'{indent}<?define Description="{args.app_name} Installer" ?>\n',
+            f'{indent}<?define DisplayName="{args.display_name or args.app_name}" ?>\n',
+            f'{indent}<?define Description="{args.display_name or args.app_name} Installer" ?>\n',
             f'{indent}<?define ProductLower="{args.app_name.lower()}" ?>\n',
             f'{indent}<?define RegKeyRoot=".$(var.ProductLower)" ?>\n',
             f'{indent}<?define RegKeyInstall="$(var.RegKeyRoot)\\Install" ?>\n',
@@ -482,7 +496,7 @@ def init_global_vars(dist_dir, app_name, args):
     if not version_pattern.match(g_version):
         print(f"Error: version {g_version} not found in {dist_app}")
         return False
-    if g_version.count(".") == 2:
+    if g_version.count(".") == 2 and not args.exact_version:
         # https://github.com/dotnet/runtime/blob/5535e31a712343a63f5d7d796cd874e563e5ac14/src/libraries/System.Private.CoreLib/src/System/Version.cs
         if args.revision_version < 0 or args.revision_version > 2147483647:
             raise ValueError(f"Invalid revision version: {args.revision_version}")    
@@ -539,7 +553,9 @@ if __name__ == "__main__":
     if not init_global_vars(dist_dir, app_name, args):
         sys.exit(-1)
 
-    update_license_file(app_name)
+    # Rapina: o texto já é o nosso, e cita o RustDesk como autor da base.
+    if not args.display_name:
+        update_license_file(app_name)
 
     if not gen_pre_vars(args, dist_dir):
         sys.exit(-1)
@@ -568,4 +584,4 @@ if __name__ == "__main__":
     if not gen_custom_dialog_bitmaps():
         sys.exit(-1)
 
-    replace_app_name_in_langs(args.app_name)
+    replace_app_name_in_langs(args.display_name or args.app_name)

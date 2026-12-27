@@ -3,6 +3,8 @@
 
 Variáveis de ambiente opcionais (no GitHub: Settings > Secrets and variables > Actions > Variables):
   RAPINA_SERVIDOR, RAPINA_RELAY, RAPINA_API, RAPINA_CHAVE_PUBLICA, RAPINA_CODIGO_FONTE
+A RAPINA_VERSAO vem do campo de versão do Run workflow.
+A RAPINA_CHAVE_ATUALIZACAO é calculada pelo próprio workflow, a partir da chave privada.
 Sem uma chave pública válida a compilação para aqui, porque o aplicativo não conectaria.
 """
 import base64
@@ -16,8 +18,16 @@ import sys
 
 ARQUIVO = pathlib.Path(__file__).with_name("config.json")
 AC = pathlib.Path(__file__).with_name("ac.crt")
-CAMPOS = ("servidor", "relay", "api", "chave_publica", "codigo_fonte")
+CAMPOS = ("servidor", "relay", "api", "chave_publica", "codigo_fonte", "versao",
+          "chave_atualizacao")
 CHAVE_RUSTDESK = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw="
+
+
+def bytes_da_chave(chave):
+    try:
+        return len(base64.b64decode(chave, validate=True))
+    except (binascii.Error, ValueError):
+        return 0
 
 
 def erros(cfg):
@@ -29,11 +39,7 @@ def erros(cfg):
     if not cfg.get("api", "").startswith("https://"):
         lista.append("api: precisa começar com https://")
     chave = cfg.get("chave_publica", "")
-    try:
-        tamanho = len(base64.b64decode(chave, validate=True))
-    except (binascii.Error, ValueError):
-        tamanho = 0
-    if tamanho != 32:
+    if bytes_da_chave(chave) != 32:
         lista.append("chave_publica: use o conteúdo de id_ed25519.pub (44 caracteres). "
                      "Nunca use id_ed25519, que é a chave privada")
     elif chave == CHAVE_RUSTDESK:
@@ -41,6 +47,12 @@ def erros(cfg):
     fonte = cfg.get("codigo_fonte", "")
     if not fonte.startswith("https://") or "PREENCHER" in fonte:
         lista.append("codigo_fonte: a AGPL exige o endereço público do código")
+    # Os limites são do Windows Installer.
+    versao = re.match(r"^(\d+)\.(\d+)\.(\d+)$", cfg.get("versao", ""))
+    if not versao or any(int(n) > m for n, m in zip(versao.groups(), (255, 255, 65535))):
+        lista.append("versao: use três números, como 0.9.0")
+    if bytes_da_chave(cfg.get("chave_atualizacao", "")) != 32:
+        lista.append("chave_atualizacao: ausente ou inválida")
     return lista
 
 
@@ -69,7 +81,7 @@ def main():
             print("::error::" + falha)
         return 1
     ARQUIVO.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Configuração válida para {cfg['servidor']}")
+    print(f"Configuração válida para {cfg['servidor']}, versão {cfg['versao']}")
     if not ac.strip():
         print("::warning::rapina/ac.crt vazio: o aplicativo só fala com a API se o certificado dela for público")
     return 0

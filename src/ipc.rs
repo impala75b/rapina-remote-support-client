@@ -1031,6 +1031,8 @@ async fn handle(data: Data, stream: &mut Connection) {
                     value = crate::audio_service::get_voice_call_input_device();
                 } else if name == "unlock-pin" {
                     value = Some(Config::get_unlock_pin());
+                } else if name == crate::rapina_atualizacao::NOME_IPC {
+                    value = Some(crate::rapina_atualizacao::situacao());
                 } else {
                     value = None;
                 }
@@ -1093,6 +1095,9 @@ async fn handle(data: Data, stream: &mut Connection) {
                     crate::audio_service::set_voice_call_input_device(Some(value), true);
                 } else if name == "unlock-pin" {
                     Config::set_unlock_pin(&value);
+                } else if name == crate::rapina_atualizacao::NOME_IPC {
+                    crate::rapina_atualizacao::procurar_agora();
+                    updated = false;
                 } else {
                     return;
                 }

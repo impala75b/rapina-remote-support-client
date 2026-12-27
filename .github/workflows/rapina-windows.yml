@@ -2,8 +2,14 @@ name: Rapina Remote Support (Windows)
 
 # Compila o aplicativo Windows da Rapina. Derivado do flutter-build.yml do RustDesk 1.5.5,
 # reduzido ao Windows x64. Sem driver de impressora, monitor virtual e modo privacidade.
+# Resultado: o .exe único, o instalador MSI e o pacote de atualização assinado (rapina-atualizacao).
 on:
   workflow_dispatch:
+    inputs:
+      versao:
+        description: "Número da versão, se for diferente do rapina/config.json (ex.: 0.9.1)"
+        required: false
+        type: string
   push:
     branches: [rapina]
     paths-ignore: ["**.md", "docs/**"]
@@ -31,27 +37,47 @@ env:
   RAPINA_RELAY: ${{ vars.RAPINA_RELAY }}
   RAPINA_API: ${{ vars.RAPINA_API }}
   RAPINA_CHAVE_PUBLICA: ${{ vars.RAPINA_CHAVE_PUBLICA }}
+  RAPINA_VERSAO: ${{ inputs.versao }}
   # Aponta para o commit exato que gerou o executável, como pede a AGPL.
   RAPINA_CODIGO_FONTE: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}
 
 jobs:
   config:
     runs-on: ubuntu-22.04
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
+      chave_atualizacao: ${{ steps.chave.outputs.publica }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           persist-credentials: false
-      - name: Validar servidor e chave
-        run: python3 rapina/preparar_config.py
+      # A chave privada só passa por este job e pelo que assina. Quem compila recebe a pública.
+      - name: Calcular a chave pública de atualização
+        id: chave
+        env:
+          CHAVE_PRIVADA: ${{ secrets.RAPINA_ATUALIZACAO_CHAVE_PRIVADA }}
+        run: |
+          publica=$(bash rapina/assinar_atualizacao.sh --publica)
+          echo "publica=$publica" >> "$GITHUB_OUTPUT"
+          echo "Chave pública de atualização: \`$publica\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Validar servidor, chaves e versão
+        id: versao
+        env:
+          RAPINA_CHAVE_ATUALIZACAO: ${{ steps.chave.outputs.publica }}
+        run: |
+          python3 rapina/preparar_config.py
+          echo "versao=$(jq -r .versao rapina/config.json)" >> "$GITHUB_OUTPUT"
 
   bridge:
     needs: config
     uses: ./.github/workflows/bridge.yml
 
   windows:
-    needs: bridge
+    needs: [config, bridge]
     runs-on: windows-2022
     timeout-minutes: 180
+    env:
+      RAPINA_CHAVE_ATUALIZACAO: ${{ needs.config.outputs.chave_atualizacao }}
     steps:
       - name: Expor o cache do Actions ao vcpkg
         uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410 # v6
@@ -187,7 +213,7 @@ jobs:
           }
           $h = (Get-FileHash ".\saida\$env:APP.exe" -Algorithm SHA256).Hash.ToLower()
           "$h  $env:APP.exe" | Set-Content ".\saida\SHA256SUMS.txt"
-          "Rapina Remote Support (base RustDesk $v)`n`nSHA-256: ``$h``" | Add-Content $env:GITHUB_STEP_SUMMARY
+          "Rapina Remote Support ${{ needs.config.outputs.versao }} (base RustDesk $v)`n`nSHA-256 do .exe: ``$h``" | Add-Content $env:GITHUB_STEP_SUMMARY
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -195,16 +221,101 @@ jobs:
           path: saida
           if-no-files-found: error
 
+      # Usada só pelo job do instalador.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: interno-pasta-do-aplicativo
+          path: ${{ env.APP }}
+          if-no-files-found: error
+          retention-days: 7
+
       # Depois do envio, para uma falha aqui não descartar um executável que levou uma hora para compilar.
       - name: Testar a personalização
         shell: bash
         run: |
           features=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec --vram --print-features)
-          cargo test --locked --release --lib --features "$features" rapina:: -- --include-ignored --test-threads=1
+          cargo test --locked --release --lib --features "$features" rapina -- --include-ignored --test-threads=1
+
+  # Separado da compilação: se algo falhar aqui, "Re-run failed jobs" leva minutos, e não uma hora.
+  instalador:
+    needs: [config, windows]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      VERSAO: ${{ needs.config.outputs.versao }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: interno-pasta-do-aplicativo
+          path: ${{ env.APP }}
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: RapinaRemoteSupport-windows-x64
+          path: exe
+      - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
+
+      - name: Gerar o MSI
+        shell: pwsh
+        run: ./rapina/gerar-instalador.ps1 -Versao $env:VERSAO -Saida "saida/$env:APP-$env:VERSAO-x64.msi"
+
+      # Mesmo aplicativo com número maior, só para testar a troca de versão.
+      - name: Gerar o MSI de teste
+        shell: pwsh
+        run: |
+          $n = $env:VERSAO.Split('.'); $n[2] = [int]$n[2] + 1
+          ./rapina/gerar-instalador.ps1 -Versao ($n -join '.') -Saida teste/seguinte.msi
+
+      - name: Instalar, atualizar e desinstalar
+        shell: pwsh
+        run: ./rapina/testar-instalador.ps1 -Msi "saida/$env:APP-$env:VERSAO-x64.msi" -MsiSeguinte teste/seguinte.msi -Exe "exe/$env:APP.exe" -Registros registros
+
+      - name: Guardar os registros do teste
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: registros-do-instalador
+          path: |
+            registros
+            saida
+          overwrite: true
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: RapinaRemoteSupport-instalador-msi
+          path: saida
+          if-no-files-found: error
+          overwrite: true
+
+  atualizacao:
+    needs: [config, instalador]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: RapinaRemoteSupport-instalador-msi
+          path: pacote
+      - name: Assinar o pacote de atualização
+        env:
+          CHAVE_PRIVADA: ${{ secrets.RAPINA_ATUALIZACAO_CHAVE_PRIVADA }}
+          VERSAO: ${{ needs.config.outputs.versao }}
+        run: bash rapina/assinar_atualizacao.sh pacote "$VERSAO"
+      # Envie este .zip pelo painel, em Versões, do jeito que foi baixado.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rapina-atualizacao
+          path: pacote
+          if-no-files-found: error
+          overwrite: true
 
   publicar:
     if: startsWith(github.ref, 'refs/tags/rapina-v')
-    needs: windows
+    needs: [windows, instalador]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -212,6 +323,10 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: RapinaRemoteSupport-windows-x64
+          path: saida
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: RapinaRemoteSupport-instalador-msi
           path: saida
       - uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:

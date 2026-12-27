@@ -4,7 +4,7 @@
 
 	<?include Includes.wxi?>
 
-	<Package Name="$(var.Product)" Version="$(var.Version)" Manufacturer="$(var.Manufacturer)" Language="!(loc.ProductLanguage)" UpgradeCode="$(var.UpgradeCode)" Scope="perMachine">
+	<Package Name="$(var.DisplayName)" Version="$(var.Version)" Manufacturer="$(var.Manufacturer)" Language="!(loc.ProductLanguage)" UpgradeCode="$(var.UpgradeCode)" Scope="perMachine">
 
 		<SummaryInformation Keywords="Installer" Description="$(var.Description)" Codepage="!(loc.SummaryCodepage)" />
 
@@ -20,7 +20,10 @@
 		     msi is built without template mode and keeps a single cabinet. -->
 		<!--$Media2End$-->
 		<Icon Id="AppIcon" SourceFile="Resources\icon.ico" />
-		<CustomAction Id="BlockSelfInstalledApp" Error="!(loc.AnotherAppDialogDescription)" />
+		<!-- Rapina: sobrescreve todos os arquivos. As bibliotecas do Flutter têm a mesma versão em todos os
+		     pacotes, e sem isto o Windows Installer mantém as antigas ou as deixa faltando. -->
+		<Property Id="REINSTALLMODE" Value="amus" />
+		<util:FailWhenDeferred />
 
 		<!-- User Interface -->
 		<WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
@@ -28,12 +31,13 @@
 		<ui:WixUI Id="UI_MyInstallDialog" InstallDirectory="INSTALLFOLDER_INNER" />
 		<UIRef Id="WixUI_ErrorProgressText" />
 
-		<InstallUISequence>
-			<Show Dialog="UI_AnotherAppDialog" Before="WelcomeDlg" Condition="NOT Installed AND (APP_WINDOWS_INSTALLER=&quot;#0&quot; OR APP_WINDOWS_INSTALLER32=&quot;#0&quot;)"/>
-		</InstallUISequence>
-
 		<InstallExecuteSequence>
-			<Custom Action="BlockSelfInstalledApp" After="AppSearch" Condition="NOT Installed AND (APP_WINDOWS_INSTALLER=&quot;#0&quot; OR APP_WINDOWS_INSTALLER32=&quot;#0&quot;)" />
+			<!-- Rapina: se a troca de versão falhar no meio, o serviço antigo volta. Sem ele o computador
+			     ficaria sem acesso remoto. O InstallExecuteAgain faz isto valer antes de a versão anterior
+			     ser removida, e a ordem inversa da volta garante que os arquivos já estarão no lugar. -->
+			<Custom Action="RestoreService.SetParam" Before="RestoreService" Condition="NOT Installed AND (WIX_UPGRADE_DETECTED OR APP_WINDOWS_INSTALLER=&quot;#0&quot; OR APP_WINDOWS_INSTALLER32=&quot;#0&quot;)" />
+			<Custom Action="RestoreService" After="InstallInitialize" Condition="NOT Installed AND (WIX_UPGRADE_DETECTED OR APP_WINDOWS_INSTALLER=&quot;#0&quot; OR APP_WINDOWS_INSTALLER32=&quot;#0&quot;)" />
+			<InstallExecuteAgain After="RestoreService" />
 			<InstallExecute After="RemoveExistingProducts" />
 
 			<!--Only do InstallValidate if is not Uninstall-->
@@ -43,7 +47,7 @@
 
 		</InstallExecuteSequence>
 
-		<MajorUpgrade DowngradeErrorMessage="!(loc.DowngradeError)" Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" />
+		<MajorUpgrade DowngradeErrorMessage="!(loc.DowngradeError)" Schedule="afterInstallExecuteAgain" AllowSameVersionUpgrades="yes" />
 
 		<Feature Id="App" Level="1" AllowAdvertise="no" Display="expand" Title="!(loc.F_App)" Description="!(loc.F_App_Desc)" AllowAbsent="no">
 			<ComponentGroupRef Id="Components" />

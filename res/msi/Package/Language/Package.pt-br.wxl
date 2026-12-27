@@ -1,0 +1,32 @@
+<!--
+Textos do instalador em português. O nome do produto entra pelo preprocess.py (display-name), que
+troca a palavra RustDesk.
+-->
+<WixLocalization Culture="pt-br" Codepage="1252"
+	xmlns="http://wixtoolset.org/schemas/v4/wxl">
+
+	<String Id="SummaryCodepage" Value="1252" />
+	<String Id="ProductLanguage" Value="1046" />
+
+	<String Id="DowngradeError" Value="Este computador já tem uma versão mais nova do [ProductName]." />
+
+	<String Id="AR_Comment" Value="Suporte técnico remoto da Rapina" />
+
+	<String Id="F_App" Value="RustDesk" />
+	<String Id="F_App_Desc" Value="Arquivos do RustDesk." />
+
+	<!-- Os nomes dos atalhos são os mesmos da instalação feita pelo .exe, para um substituir o outro. -->
+	<String Id="SC_Uninstall" Value="Desinstalar RustDesk" />
+	<String Id="SC_Uninstall_Desc" Value="Remove o RustDesk deste computador" />
+	<String Id="SC_Client" Value="RustDesk" />
+	<String Id="SC_Client_Desc" Value="Abre o RustDesk" />
+	<String Id="SC_Client_Tray" Value="RustDesk Tray" />
+	<String Id="SC_Client_Tray_Desc" Value="RustDesk ao lado do relógio" />
+
+	<String Id="AnotherAppDialogTitle" Value="Instalação cancelada."/>
+	<String Id="AnotherAppDialogDescription" Value="O aplicativo já está instalado de outra forma. Desinstale antes de continuar."/>
+
+	<String Id="MyInstallDirDlgDesktopShortcuts" Value="Criar atalho na área de trabalho" />
+	<String Id="MyInstallDirDlgStartMenuShortcuts" Value="Criar atalhos no menu Iniciar" />
+
+</WixLocalization>

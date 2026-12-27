@@ -9,7 +9,7 @@ pub use artifact::{
     verified_update_artifact_for_download_url, verified_update_artifact_for_release_page_url,
 };
 use base::config::keys;
-use download::ensure_verified_update_artifact;
+pub(crate) use download::ensure_verified_update_artifact;
 pub(crate) use download::remove_update_file;
 use hbb_common::{bail, config, log, ResultType};
 use std::{

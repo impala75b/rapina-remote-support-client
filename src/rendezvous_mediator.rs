@@ -322,7 +322,7 @@ impl RendezvousMediator {
         crate::hbbs_http::sync::start();
         #[cfg(target_os = "windows")]
         if crate::platform::is_installed() && crate::is_server() {
-            crate::updater::start_auto_update();
+            crate::rapina_atualizacao::iniciar();
         }
         check_zombie();
         let server = new_server();

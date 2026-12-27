@@ -22,6 +22,8 @@ pub use self::rendezvous_mediator::*;
 /// cbindgen:ignore
 pub mod common;
 pub mod rapina;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod rapina_atualizacao;
 #[cfg(not(any(target_os = "ios")))]
 pub mod ipc;
 #[cfg(not(any(

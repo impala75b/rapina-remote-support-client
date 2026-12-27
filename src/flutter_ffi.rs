@@ -334,6 +334,29 @@ pub fn main_rapina_imagem(#[allow(unused_variables)] caminho: String) -> String 
     r.unwrap_or_else(|err| format!("erro:{err}"))
 }
 
+/// Rapina: versão do aplicativo da Rapina, diferente da versão do RustDesk de base.
+pub fn main_rapina_versao() -> String {
+    crate::rapina::versao().to_owned()
+}
+
+/// Rapina: situação da atualização, em JSON. Com `procurar`, manda o serviço procurar agora. Vazio
+/// quando o aplicativo não está instalado ou o serviço está parado.
+pub fn main_rapina_atualizacao(#[allow(unused_variables)] procurar: bool) -> String {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        use crate::rapina_atualizacao::NOME_IPC;
+        if procurar {
+            crate::ipc::set_config(NOME_IPC, "procurar".to_owned()).ok();
+        }
+        return crate::ipc::get_config(NOME_IPC)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    String::new()
+}
+
 pub fn session_take_screenshot(session_id: SessionID, display: usize) {
     if let Some(s) = sessions::get_session_by_session_id(&session_id) {
         s.take_screenshot(display as _, session_id.to_string());

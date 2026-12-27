@@ -37,6 +37,26 @@ struct RapinaConfig {
     api: String,
     chave_publica: String,
     codigo_fonte: String,
+    /// Versão do aplicativo da Rapina. A `crate::VERSION` é a do RustDesk de base, que os dois lados
+    /// da conexão comparam, e por isso não muda.
+    versao: String,
+    /// Chave pública Ed25519 que confere os pacotes de atualização.
+    chave_atualizacao: String,
+}
+
+lazy_static::lazy_static! {
+    static ref CONFIG: RapinaConfig = serde_json::from_str(CONFIG_JSON).unwrap_or_else(|err| {
+        log::error!("rapina/config.json inválido: {err}");
+        Default::default()
+    });
+}
+
+pub fn versao() -> &'static str {
+    &CONFIG.versao
+}
+
+pub(crate) fn chave_atualizacao() -> &'static str {
+    &CONFIG.chave_atualizacao
 }
 
 /// Certificados aceitos nas chamadas à API, além dos que o sistema já conhece. A verificação de
@@ -63,7 +83,7 @@ struct Autorizacao {
 pub const NAO_AUTORIZADO: &str = "Conexão não autorizada";
 const ESPERA_AUTORIZACAO: Duration = Duration::from_secs(10);
 
-fn api() -> String {
+pub(crate) fn api() -> String {
     crate::get_api_server(
         Config::get_option("api-server"),
         Config::get_option("custom-rendezvous-server"),
@@ -266,13 +286,10 @@ pub fn apply() {
     if let Ok(mut name) = config::APP_NAME.write() {
         *name = APP_NAME.to_owned();
     }
-    let cfg: RapinaConfig = match serde_json::from_str(CONFIG_JSON) {
-        Ok(cfg) => cfg,
-        Err(err) => {
-            log::error!("rapina/config.json inválido: {err}");
-            return;
-        }
-    };
+    let cfg = &*CONFIG;
+    if cfg.servidor.is_empty() {
+        return;
+    }
 
     // Fixas: a pessoa não consegue trocar pela tela nem por linha de comando.
     if let Ok(mut map) = config::OVERWRITE_SETTINGS.write() {
@@ -283,7 +300,7 @@ pub fn apply() {
                 ("relay-server", &cfg.relay),
                 ("api-server", &cfg.api),
                 ("key", &cfg.chave_publica),
-                // O atualizador original baixaria o RustDesk. O da Rapina entra na Fase 7.
+                // O atualizador original baixaria o RustDesk. O da Rapina é o rapina_atualizacao.rs.
                 ("allow-auto-update", "N"),
                 // Sessão remota sempre visível para quem está no computador.
                 ("allow-hide-cm", "N"),
@@ -345,6 +362,7 @@ mod tests {
         let cfg: RapinaConfig = serde_json::from_str(CONFIG_JSON).unwrap();
         assert!(!cfg.servidor.is_empty());
         assert!(cfg.api.starts_with("https://"));
+        assert_eq!(versao().split('.').filter(|p| p.parse::<u16>().is_ok()).count(), 3);
     }
 
     #[test]
