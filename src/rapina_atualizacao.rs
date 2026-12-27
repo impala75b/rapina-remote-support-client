@@ -9,7 +9,7 @@ use hbb_common::{
     config::{Config, Status},
     log,
     sodiumoxide::crypto::sign,
-    ResultType,
+    tokio, ResultType,
 };
 use serde_derive::{Deserialize, Serialize};
 use serde_json::json;
@@ -227,7 +227,7 @@ fn procurar(pela_tela: bool) -> ResultType<Duration> {
     Ok(INTERVALO)
 }
 
-#[hbb_common::tokio::main(flavor = "current_thread")]
+#[tokio::main(flavor = "current_thread")]
 async fn consultar(api: &str, tentativa: &Tentativa) -> ResultType<Option<Oferta>> {
     let mut corpo = json!({
         "id": Config::get_id(),
