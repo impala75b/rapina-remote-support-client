@@ -927,6 +927,53 @@ pub fn run_exe_in_session(
     Ok(None)
 }
 
+/// Rapina: sessão do Windows com alguém dentro, de preferência a deste processo. Inclui Área de Trabalho
+/// Remota.
+pub fn sessao_com_usuario() -> Option<u32> {
+    let com_explorer: Vec<u32> = get_pids(EXPLORER_EXE)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(get_session_id_of_process)
+        .filter(|s| *s != 0)
+        .collect();
+    get_current_process_session_id()
+        .into_iter()
+        .chain(get_available_sessions(false).into_iter().map(|s| s.sid))
+        .find(|s| com_explorer.contains(s))
+}
+
+/// Rapina: executa o programa com as permissões da pessoa da sessão e espera terminar. Devolve o código de
+/// saída, ou `None` se passou do tempo.
+pub fn executar_como_usuario(
+    programa: &Path,
+    session_id: u32,
+    tempo: std::time::Duration,
+) -> ResultType<Option<u32>> {
+    use std::os::windows::ffi::OsStrExt;
+    let mut cmd = std::ffi::OsString::from("\"");
+    cmd.push(programa);
+    cmd.push("\"");
+    let cmd: Vec<u16> = cmd.encode_wide().chain(Some(0)).collect();
+    // O LaunchProcessWin copia o comando para um espaço deste tamanho.
+    if cmd.len() > winapi::shared::minwindef::MAX_PATH {
+        bail!("o caminho da pasta é longo demais");
+    }
+    let mut token_pid = 0;
+    let h = unsafe { LaunchProcessWin(cmd.as_ptr(), session_id, TRUE, FALSE, &mut token_pid) };
+    if h.is_null() {
+        bail!("o programa não abriu: {}", io::Error::last_os_error());
+    }
+    let mut codigo = 0;
+    let terminou = unsafe {
+        let r = winapi::um::synchapi::WaitForSingleObject(h as _, tempo.as_millis() as _);
+        let ok = r == winapi::um::winbase::WAIT_OBJECT_0
+            && GetExitCodeProcess(h as _, &mut codigo) == TRUE;
+        CloseHandle(h as _);
+        ok
+    };
+    Ok(terminou.then_some(codigo))
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn send_close(postfix: &str) -> ResultType<()> {
     send_close_async(postfix).await

@@ -1,5 +1,5 @@
 {
-  "versao": "0.9.0",
+  "versao": "0.10.0",
   "servidor": "stargazer.zapto.org",
   "relay": "stargazer.zapto.org",
   "api": "https://stargazer.zapto.org:8443",

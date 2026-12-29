@@ -20,6 +20,7 @@ Versão personalizada do [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5 
 | Tela inicial, "Sobre" e instalação | `flutter/lib/desktop/pages/` |
 | Atalhos, serviço e registro do Windows | `src/platform/windows.rs` |
 | Atualização automática | `src/rapina_atualizacao.rs`; situação no "Sobre" em `flutter/lib/common/widgets/rapina_atualizacao.dart` |
+| Senha Atual aplicada pelo RapinaUpdater | `src/rapina_senha.rs`, avisado por `src/hbbs_http/sync.rs`; execução como a pessoa logada em `src/platform/windows.rs` |
 | Instalador MSI | `res/msi/`, com textos em `Package/Language/Package.pt-br.wxl`; geração e teste em `rapina/*.ps1` |
 | Compilação | `.github/workflows/rapina-windows.yml` |
 
