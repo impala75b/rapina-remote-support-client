@@ -75,9 +75,36 @@ function Conferir-Removido {
 $senha = 'Se[nh]a {1} 23'
 $config = "$env:windir\ServiceProfiles\LocalService\AppData\Roaming\$app\config"
 
+# Diz onde a gravação parou, sem mostrar valores da configuração.
+function Mostrar-Gravacao([string]$passo) {
+    Write-Host '-- registro da instalação'
+    Select-String -Path "$Registros\$passo.log" -Pattern 'Gravar a senha|GravarSenha' |
+        ForEach-Object { Write-Host "  $($_.Line.Replace($senha, '***'))" }
+    Write-Host '-- arquivos de configuração'
+    $perfis = "$env:windir\ServiceProfiles\*", "$env:windir\System32\config\systemprofile", "$env:SystemDrive\Users\*"
+    foreach ($p in $perfis) {
+        foreach ($f in @(Get-Item "$p\AppData\Roaming\$app\config\$app*.toml" -Force -ErrorAction SilentlyContinue)) {
+            $chaves = foreach ($l in @(Get-Content $f.FullName)) {
+                if ($l -match "^(\S+) = ['`"]{2}$") { "$($Matches[1]) (vazio)" } elseif ($l -match '^(\S+) = ') { $Matches[1] }
+            }
+            Write-Host "  $($f.FullName): $($chaves -join ', ')"
+        }
+        foreach ($f in @(Get-Item "$p\AppData\Roaming\$app\log\senha-do-instalador\*.log" -Force -ErrorAction SilentlyContinue)) {
+            Write-Host "  $($f.FullName)"
+            Get-Content $f.FullName -Tail 20 | ForEach-Object { Write-Host "    $($_.Replace($senha, '***'))" }
+        }
+    }
+}
+
 function Conferir-Senha([string]$passo) {
-    $gravada = Get-Content "$config\$app.toml" -Raw
-    Conferir ($gravada -match "(?m)^password = '?`"?\S{20,}") 'senha permanente gravada, cifrada'
+    # O serviço também grava nestes arquivos quando começa.
+    foreach ($i in 1..30) {
+        $gravada = "$(Get-Content "$config\$app.toml" -Raw -ErrorAction SilentlyContinue)"
+        if ($gravada -match '(?m)^password = \S{20,}') { break }
+        Start-Sleep 1
+    }
+    if ($gravada -notmatch '(?m)^password = \S{20,}') { Mostrar-Gravacao $passo }
+    Conferir ($gravada -match '(?m)^password = \S{20,}') 'senha permanente gravada, cifrada'
     Conferir (-not $gravada.Contains($senha)) 'senha fora do arquivo de configuração'
     $opcoes = Get-Content "$config\${app}2.toml" -Raw
     Conferir ($opcoes -match "(?m)^approve-mode = .password-click.") 'aceita pela senha ou pelo clique'

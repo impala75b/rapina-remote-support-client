@@ -7,8 +7,11 @@
 // A senha não pode aparecer no registro (/l*v) nem na linha de comando de processo nenhum.
 #include "pch.h"
 #include <strutil.h>
+#include <userenv.h>
 #include <cwctype>
 #include <string>
+
+#pragma comment(lib, "Userenv.lib")
 
 static const size_t SENHA_MINIMO = 8;
 static const size_t SENHA_MAXIMO = 64;
@@ -134,6 +137,22 @@ LExit:
     return WcaFinalize(SUCCEEDED(hr) ? ERROR_SUCCESS : ERROR_INSTALL_FAILURE);
 }
 
+// Variáveis de ambiente da conta deste processo (SYSTEM). As do instalador podem ser as da pessoa que
+// instala, e o Windows usa USERPROFILE para dizer onde fica a pasta de configuração.
+static LPVOID AmbienteDaConta()
+{
+    LPVOID ambiente = NULL;
+    HANDLE token = NULL;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &token)
+        || !CreateEnvironmentBlock(&ambiente, token, FALSE))
+    {
+        WcaLog(LOGMSG_STANDARD, "Gravar a senha: sem o ambiente da conta, erro %lu", GetLastError());
+        ambiente = NULL;
+    }
+    if (token) CloseHandle(token);
+    return ambiente;
+}
+
 // Roda o aplicativo com a senha na entrada padrão.
 static bool Entregar(const std::wstring& exe, const std::wstring& senha)
 {
@@ -153,7 +172,8 @@ static bool Entregar(const std::wstring& exe, const std::wstring& senha)
         si.hStdInput = ler;
         PROCESS_INFORMATION pi = { 0 };
         std::wstring comando = L"\"" + exe + L"\" --senha-do-instalador";
-        if (CreateProcessW(exe.c_str(), &comando[0], NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
+        LPVOID ambiente = AmbienteDaConta();
+        if (CreateProcessW(exe.c_str(), &comando[0], NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, ambiente, NULL, &si, &pi))
         {
             CloseHandle(ler);
             ler = NULL;
@@ -179,6 +199,7 @@ static bool Entregar(const std::wstring& exe, const std::wstring& senha)
         {
             WcaLog(LOGMSG_STANDARD, "Gravar a senha: o aplicativo nao abriu, erro %lu", GetLastError());
         }
+        if (ambiente) DestroyEnvironmentBlock(ambiente);
         if (ler) CloseHandle(ler);
         if (escrever) CloseHandle(escrever);
     }

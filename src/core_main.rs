@@ -456,10 +456,10 @@ pub fn core_main() -> Option<CoreMainAction> {
             return None;
         } else if args[0] == crate::rapina::ARG_SENHA_DO_INSTALADOR {
             // Quem chama é o MSI, que lê o código de saída.
-            if let Err(err) = crate::rapina::senha_do_instalador() {
+            if let Err((codigo, err)) = crate::rapina::senha_do_instalador() {
                 log::error!("Senha do instalador não gravada: {err}");
                 log::logger().flush();
-                std::process::exit(1);
+                std::process::exit(codigo);
             }
             return None;
         } else if args[0] == "--set-unlock-pin" {

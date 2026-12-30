@@ -288,16 +288,36 @@ pub const ARG_SENHA_DO_INSTALADOR: &str = "--senha-do-instalador";
 
 /// Grava a senha permanente pedida na instalação e passa a aceitar conexões pela senha ou pelo
 /// clique. O MSI chama como SYSTEM, antes de o serviço começar, com a senha na entrada padrão.
+///
+/// O erro traz o código de saída do processo, que o MSI escreve no registro da instalação.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub fn senha_do_instalador() -> ResultType<()> {
+pub fn senha_do_instalador() -> Result<(), (i32, String)> {
     use std::io::Read;
     // Com outra conta, a senha iria para uma configuração que o serviço não lê.
     if !crate::platform::is_root() {
-        bail!("só o instalador pode usar este comando");
+        return Err((2, "só o instalador pode usar este comando".to_owned()));
+    }
+    let arquivo = Config::file();
+    if cfg!(windows) && !pasta_do_servico(&arquivo.to_string_lossy()) {
+        return Err((
+            3,
+            format!("{} não é a configuração do serviço", arquivo.display()),
+        ));
     }
     let mut senha = String::new();
-    std::io::stdin().take(1024).read_to_string(&mut senha)?;
-    gravar_senha(&senha)
+    std::io::stdin()
+        .take(1024)
+        .read_to_string(&mut senha)
+        .map_err(|err| (4, err.to_string()))?;
+    gravar_senha(&senha).map_err(|err| (5, err.to_string()))
+}
+
+/// O serviço roda como SYSTEM, e a configuração dele fica no perfil LocalService.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn pasta_do_servico(arquivo: &str) -> bool {
+    arquivo
+        .to_lowercase()
+        .contains("\\serviceprofiles\\localservice\\")
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -487,6 +507,12 @@ mod tests {
         assert_eq!(Config::get_option("api-server"), cfg.api);
         assert_eq!(Config::get_option("approve-mode"), "click");
         assert_eq!(LocalConfig::get_option("lang"), "pt-br");
+        assert!(pasta_do_servico(
+            r"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\X\config\X.toml"
+        ));
+        assert!(!pasta_do_servico(
+            r"C:\Users\Ana\AppData\Roaming\X\config\X.toml"
+        ));
         // Senha da instalação: aceita pela senha permanente ou pelo clique.
         assert!(gravar_senha("").is_err());
         gravar_senha("Aç[1]{2} \"3\"").unwrap();
