@@ -203,7 +203,7 @@ pub fn use_texture_render() -> bool {
 
     #[cfg(target_os = "windows")]
     {
-        if !cfg!(feature = "flutter") {
+        if !cfg!(feature = "flutter") || crate::rapina::desenho_simples() {
             return false;
         }
         // https://learn.microsoft.com/en-us/windows/win32/sysinfo/targeting-your-application-at-windows-8-1

@@ -411,7 +411,11 @@ WindowOptions getHiddenTitleBarWindowOptions(
   return WindowOptions(
     size: size,
     center: center,
-    backgroundColor: (isMacOS && isMainWindow) ? null : Colors.transparent,
+    // Sem a placa de vídeo, a janela precisa de fundo opaco (runner/desenho_simples.cpp).
+    backgroundColor: (isMacOS && isMainWindow) ||
+            (isWindows && bind.mainGetEnv(key: 'RAPINA_DESENHO_SIMPLES') == '1')
+        ? null
+        : Colors.transparent,
     skipTaskbar: false,
     titleBarStyle: defaultTitleBarStyle,
     alwaysOnTop: alwaysOnTop,

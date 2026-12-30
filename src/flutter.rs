@@ -173,6 +173,13 @@ pub extern "C" fn rustdesk_is_disable_installation() -> c_int {
     hbb_common::config::is_disable_installation() as c_int
 }
 
+/// Lida pelo executável antes de criar a janela (`runner/desenho_simples.cpp`).
+#[cfg(windows)]
+#[no_mangle]
+pub extern "C" fn rapina_tecnico_logado() -> c_int {
+    crate::rapina::tecnico_logado() as c_int
+}
+
 // https://gist.github.com/iskakaushik/1c5b8aa75c77479c33c4320913eebef6
 #[cfg(windows)]
 fn rust_args_to_c_args(args: Vec<String>, outlen: *mut c_int) -> *mut *mut c_char {

@@ -71,6 +71,17 @@ pub fn certificados() -> Vec<reqwest::Certificate> {
     })
 }
 
+/// Há um técnico logado neste computador.
+pub fn tecnico_logado() -> bool {
+    !LocalConfig::get_option("access_token").is_empty()
+}
+
+/// A janela está sendo desenhada sem a placa de vídeo, o que não aceita texturas. Quem decide é o
+/// executável (`runner/desenho_simples.cpp`), antes de abrir a janela.
+pub fn desenho_simples() -> bool {
+    std::env::var_os("RAPINA_DESENHO_SIMPLES").is_some()
+}
+
 /// Resposta de `/api/conexao/conferir`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
