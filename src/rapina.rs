@@ -272,6 +272,42 @@ fn preparar_imagem(mut i: image::DynamicImage) -> Result<Vec<u8>, String> {
     Ok(jpeg)
 }
 
+/// Argumento usado pelo MSI (`res/msi/CustomActions/Senha.cpp`) para entregar a senha.
+pub const ARG_SENHA_DO_INSTALADOR: &str = "--senha-do-instalador";
+
+/// Grava a senha permanente pedida na instalação e passa a aceitar conexões pela senha ou pelo
+/// clique. O MSI chama como SYSTEM, antes de o serviço começar, com a senha na entrada padrão.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn senha_do_instalador() -> ResultType<()> {
+    use std::io::Read;
+    // Com outra conta, a senha iria para uma configuração que o serviço não lê.
+    if !crate::platform::is_root() {
+        bail!("só o instalador pode usar este comando");
+    }
+    let mut senha = String::new();
+    std::io::stdin().take(1024).read_to_string(&mut senha)?;
+    gravar_senha(&senha)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn gravar_senha(senha: &str) -> ResultType<()> {
+    if senha.is_empty() {
+        bail!("senha vazia");
+    }
+    if !crate::trusted_devices::config::set_password(senha)? {
+        bail!("senha recusada");
+    }
+    Config::set_option("approve-mode".to_owned(), "password-click".to_owned());
+    // Sem a senha temporária, a tela inicial do cliente continua mostrando só o ID.
+    Config::set_option(
+        "verification-method".to_owned(),
+        "use-permanent-password".to_owned(),
+    );
+    // Relê do disco: a gravação da configuração não devolve erro.
+    crate::trusted_devices::config::snapshot()?;
+    Ok(())
+}
+
 fn insert(map: &mut HashMap<String, String>, options: &[(&str, &str)]) {
     for (key, value) in options {
         if !value.is_empty() {
@@ -355,7 +391,10 @@ pub fn apply() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hbb_common::config::{Config, LocalConfig};
+    use hbb_common::{
+        config::{Config, LocalConfig},
+        password_security,
+    };
 
     #[test]
     fn config_embutida_e_valida() {
@@ -437,6 +476,14 @@ mod tests {
         assert_eq!(Config::get_option("api-server"), cfg.api);
         assert_eq!(Config::get_option("approve-mode"), "click");
         assert_eq!(LocalConfig::get_option("lang"), "pt-br");
+        // Senha da instalação: aceita pela senha permanente ou pelo clique.
+        assert!(gravar_senha("").is_err());
+        gravar_senha("Aç[1]{2} \"3\"").unwrap();
+        assert!(Config::has_local_permanent_password());
+        assert_eq!(Config::get_option("approve-mode"), "password-click");
+        assert!(password_security::approve_mode() == password_security::ApproveMode::Both);
+        assert!(password_security::has_valid_password());
+        assert!(!password_security::temporary_enabled());
         // Login do técnico ligado, sem agenda nem catálogo.
         assert!(!config::is_disable_account());
         assert!(config::is_disable_ab());

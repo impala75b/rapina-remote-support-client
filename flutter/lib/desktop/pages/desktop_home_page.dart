@@ -417,10 +417,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             height: 10.0,
           ),
           if (!isOutgoingOnly)
-            Text(
-              translate("desk_tip"),
-              overflow: TextOverflow.clip,
-              style: Theme.of(context).textTheme.bodySmall,
+            // A senha pedida na instalação também abre a conexão.
+            ListenableBuilder(
+              listenable: gFFI.serverModel,
+              builder: (context, _) => Text(
+                translate(gFFI.serverModel.approveMode == 'click'
+                    ? "desk_tip"
+                    : "desk_tip_senha"),
+                overflow: TextOverflow.clip,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           if (isOutgoingOnly)
             Text(

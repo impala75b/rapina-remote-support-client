@@ -29,4 +29,12 @@ troca a palavra RustDesk.
 	<String Id="MyInstallDirDlgDesktopShortcuts" Value="Criar atalho na área de trabalho" />
 	<String Id="MyInstallDirDlgStartMenuShortcuts" Value="Criar atalhos no menu Iniciar" />
 
+	<String Id="SenhaDlgTitulo" Value="{\WixUI_Font_Title}Senha de conexão" />
+	<String Id="SenhaDlgDescricao" Value="A Rapina usa esta senha para acessar este computador." />
+	<String Id="SenhaDlgSenha" Value="Senha permanente:" />
+	<String Id="SenhaDlgConfirmacao" Value="Digite a senha de novo:" />
+	<String Id="SenhaDlgRegras" Value="Use 8 caracteres ou mais, com letra maiúscula, letra minúscula e número." />
+	<String Id="SenhaDlgModo" Value="Cada conexão será aceita com esta senha ou com o clique em Aceitar neste computador." />
+	<String Id="SenhaDlgManter" Value="O RustDesk já está neste computador. Deixe em branco para manter a senha e o modo de aceitar atuais." />
+
 </WixLocalization>

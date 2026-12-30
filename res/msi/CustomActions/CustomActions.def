@@ -15,3 +15,6 @@ EXPORTS
     InstallPrinter
     UninstallPrinter
     SetPrinterInstallDefault
+    ConferirSenhaTela
+    PrepararSenha
+    GravarSenha

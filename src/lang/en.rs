@@ -2,6 +2,7 @@ lazy_static::lazy_static! {
 pub static ref T: std::collections::HashMap<&'static str, &'static str> =
     [
         ("desk_tip", "Give this ID to your Rapina technician. Access only starts after you accept it on screen."),
+        ("desk_tip_senha", "This computer can be accessed with this ID and the connection password, or after you accept on screen."),
         ("connecting_status", "Connecting to the RustDesk network..."),
         ("not_ready_status", "Not ready. Please check your connection"),
         ("ID/Relay Server", "ID/Relay server"),

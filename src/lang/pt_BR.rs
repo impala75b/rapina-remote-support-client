@@ -4,6 +4,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Status", "Status"),
         ("Your Desktop", "Seu Computador"),
         ("desk_tip", "Informe este ID ao técnico da Rapina. O acesso só começa depois que você autorizar na tela."),
+        ("desk_tip_senha", "Informe este ID ao técnico da Rapina. O acesso começa com a senha de conexão ou depois que você autorizar na tela."),
         ("Password", "Senha"),
         ("Ready", "Pronto"),
         ("Established", "Estabelecido"),

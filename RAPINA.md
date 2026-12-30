@@ -22,6 +22,7 @@ Versão personalizada do [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5 
 | Atualização automática | `src/rapina_atualizacao.rs`; situação no "Sobre" em `flutter/lib/common/widgets/rapina_atualizacao.dart` |
 | Senha Atual aplicada pelo RapinaUpdater | `src/rapina_senha.rs`, avisado por `src/hbbs_http/sync.rs`; execução como a pessoa logada em `src/platform/windows.rs` |
 | Instalador MSI | `res/msi/`, com textos em `Package/Language/Package.pt-br.wxl`; geração e teste em `rapina/*.ps1` |
+| Senha permanente pedida na instalação | Tela em `res/msi/Package/UI/SenhaDlg.wxs`, regras em `res/msi/CustomActions/Senha.cpp`; gravada por `senha_do_instalador` em `src/rapina.rs` |
 | Compilação | `.github/workflows/rapina-windows.yml` |
 
 Removidos ou desligados: atualizador do RustDesk, configuração de servidor pelo nome do executável, `custom.txt` externo, modo privacidade, ocultação da janela de sessão, driver de impressora e monitor virtual.

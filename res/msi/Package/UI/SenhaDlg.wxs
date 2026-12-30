@@ -1,0 +1,56 @@
+<!-- Rapina: senha permanente de conexão, com confirmação. As regras estão em CustomActions/Senha.cpp. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+    <?include ../Includes.wxi?>
+    <Fragment>
+        <!-- Hidden: o valor sai como asteriscos no registro da instalação. -->
+        <Property Id="SENHA" Secure="yes" Hidden="yes" />
+        <Property Id="SENHA_CONFIRMACAO" Secure="yes" Hidden="yes" />
+        <Property Id="GravarSenha" Hidden="yes" />
+
+        <CustomAction Id="ConferirSenhaTela" DllEntry="ConferirSenhaTela" Impersonate="yes" Execute="immediate" Return="check" BinaryRef="Custom_Actions_Dll" />
+        <CustomAction Id="PrepararSenha" DllEntry="PrepararSenha" Impersonate="yes" Execute="immediate" Return="check" BinaryRef="Custom_Actions_Dll" />
+        <CustomAction Id="PrepararSenha.SetParam" Return="check" Property="SenhaExe" Value="[INSTALLFOLDER_INNER]$(var.Product).exe" />
+        <!-- Como SYSTEM, que é a conta do serviço: a senha vai para a configuração que ele lê. -->
+        <CustomAction Id="GravarSenha" DllEntry="GravarSenha" Impersonate="no" Execute="deferred" Return="ignore" HideTarget="yes" BinaryRef="Custom_Actions_Dll" />
+
+        <!-- Quem já tem o aplicativo pode deixar a senha em branco e manter a atual. -->
+        <SetProperty Id="SENHA_OPCIONAL" Value="1" After="AppSearch" Sequence="ui" Condition="WIX_UPGRADE_DETECTED OR APP_WINDOWS_INSTALLER=&quot;#0&quot; OR APP_WINDOWS_INSTALLER32=&quot;#0&quot;" />
+
+        <InstallExecuteSequence>
+            <Custom Action="PrepararSenha.SetParam" Before="PrepararSenha" Condition="SENHA AND NOT (REMOVE=&quot;ALL&quot;)" />
+            <Custom Action="PrepararSenha" Before="InstallInitialize" Condition="SENHA AND NOT (REMOVE=&quot;ALL&quot;)" />
+            <Custom Action="GravarSenha" Before="CreateStartService.SetParam" Condition="SENHA AND NOT (REMOVE=&quot;ALL&quot;)" />
+        </InstallExecuteSequence>
+
+        <UI>
+            <Dialog Id="SenhaDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+                <Control Id="SenhaRotulo" Type="Text" X="20" Y="58" Width="320" Height="12" NoPrefix="yes" Text="!(loc.SenhaDlgSenha)" />
+                <Control Id="Senha" Type="Edit" X="20" Y="71" Width="200" Height="18" Property="SENHA" Password="yes" Text="{64}" />
+                <Control Id="ConfirmacaoRotulo" Type="Text" X="20" Y="98" Width="320" Height="12" NoPrefix="yes" Text="!(loc.SenhaDlgConfirmacao)" />
+                <Control Id="Confirmacao" Type="Edit" X="20" Y="111" Width="200" Height="18" Property="SENHA_CONFIRMACAO" Password="yes" Text="{64}" />
+                <Control Id="Regras" Type="Text" X="20" Y="138" Width="330" Height="24" NoPrefix="yes" Text="!(loc.SenhaDlgRegras)" />
+                <Control Id="Modo" Type="Text" X="20" Y="168" Width="330" Height="24" NoPrefix="yes" Text="!(loc.SenhaDlgModo)" />
+                <Control Id="Manter" Type="Text" X="20" Y="198" Width="330" Height="24" NoPrefix="yes" Hidden="yes" Text="!(loc.SenhaDlgManter)" ShowCondition="SENHA_OPCIONAL" />
+
+                <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+                <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+                <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+                    <Publish Event="SpawnDialog" Value="CancelDlg" />
+                </Control>
+
+                <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.SenhaDlgDescricao)" />
+                <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.SenhaDlgTitulo)" />
+                <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+                <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+                <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+            </Dialog>
+
+            <Dialog Id="SenhaErroDlg" Width="270" Height="85" Title="!(loc.InstallDirDlg_Title)">
+                <Control Id="Ok" Type="PushButton" X="107" Y="57" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+                    <Publish Event="EndDialog" Value="Return" />
+                </Control>
+                <Control Id="Texto" Type="Text" X="20" Y="15" Width="230" Height="34" NoPrefix="yes" Text="[SenhaErro]" />
+            </Dialog>
+        </UI>
+    </Fragment>
+</Wix>

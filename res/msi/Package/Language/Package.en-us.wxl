@@ -49,4 +49,12 @@ This file contains the declaration of all the localizable strings.
 	<String Id="MyInstallDirDlgStartMenuShortcuts" Value="Create start menu shortcuts" />
 	<String Id="MyInstallDirDlgPrinter" Value="Install RustDesk Printer" />
 
+	<String Id="SenhaDlgTitulo" Value="{\WixUI_Font_Title}Connection password" />
+	<String Id="SenhaDlgDescricao" Value="Used by the support team to access this computer." />
+	<String Id="SenhaDlgSenha" Value="Permanent password:" />
+	<String Id="SenhaDlgConfirmacao" Value="Type the password again:" />
+	<String Id="SenhaDlgRegras" Value="Use 8 or more characters, with uppercase, lowercase and a digit." />
+	<String Id="SenhaDlgModo" Value="Each connection is accepted with this password or by clicking Accept on this computer." />
+	<String Id="SenhaDlgManter" Value="RustDesk is already on this computer. Leave blank to keep the current password and accept mode." />
+
 </WixLocalization>
